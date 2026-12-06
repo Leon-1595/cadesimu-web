@@ -25,7 +25,7 @@
     .lbl.state{font:700 10px "Segoe UI",Arial,sans-serif;fill:#15803d}
     .lbl.free{font:600 14px "Segoe UI",Arial,sans-serif;fill:#0f172a}
     .wire{fill:none;stroke:#0f172a;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
-    .wire.sel{stroke:#2563eb;stroke-width:3.5}
+    .wire.sel{stroke:#2563eb;stroke-width:3.8;filter:drop-shadow(0 0 3px #60a5fa)}
     .wire.live{stroke:#dc2626;stroke-width:2.6}
     .wire.neutral{stroke:#2563eb;stroke-width:2.6}
     .wire.dc{stroke:#c026d3;stroke-width:2.6}
@@ -49,10 +49,21 @@
   styleEl.textContent = SVG_CSS;
   svg.insertBefore(styleEl, svg.firstChild);
 
+  const WIRE_COLORS = [
+    { name: 'Negro (defecto)', hex: '#0f172a' },
+    { name: 'Marrón (L1)', hex: '#92400e' },
+    { name: 'Gris (L3)', hex: '#64748b' },
+    { name: 'Rojo (Fase)', hex: '#dc2626' },
+    { name: 'Azul (Neutro)', hex: '#2563eb' },
+    { name: 'Verde (Tierra)', hex: '#16a34a' },
+    { name: 'Naranja', hex: '#ea580c' },
+    { name: 'Morado', hex: '#9333ea' }
+  ];
+
   /* ---------------- estado ---------------- */
   let doc = { comps: [], wires: [] };
   let view = { x: -60, y: -80, z: 1 };
-  let tool = 'select', placeType = null, placeRot = 0, ghost = null;
+  let tool = 'select', placeType = null, placeRot = 0, ghost = null, wireColor = '#0f172a';
   let wireDraw = null, drag = null, pan = null, sel = null, spaceDown = false, simPress = null;
   const hist = { stack: [], idx: -1 };
 
@@ -60,6 +71,7 @@
   const snap = v => Math.round(v / G) * G;
   const esc = s => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
   const getComp = id => doc.comps.find(c => c.id === id);
+  const getWire = id => doc.wires.find(w => w.id === id);
   const clone = o => JSON.parse(JSON.stringify(o));
 
   /* ---------------- historial ---------------- */
@@ -260,7 +272,10 @@
     let ws = '';
     for (const w of doc.wires) {
       const pts = w.pts.map(p => p.join(',')).join(' ');
-      ws += `<polyline class="${wireClass(w)}" points="${pts}"/><polyline class="wire-hit" data-wid="${w.id}" points="${pts}"/>`;
+      const cls = wireClass(w);
+      const simOverride = Sim.running && cls !== 'wire';
+      const st = (!simOverride && w.color) ? ` style="stroke:${esc(w.color)}"` : '';
+      ws += `<polyline class="${cls}"${st} points="${pts}"/><polyline class="wire-hit" data-wid="${w.id}" points="${pts}"/>`;
     }
     for (const [x, y] of junctions()) ws += `<circle class="junction" cx="${x}" cy="${y}" r="3.5"/>`;
     Lw.innerHTML = ws;
@@ -287,7 +302,8 @@
       }
       if (wireDraw) {
         const pts = [...wireDraw.pts, ...routeCorner(wireDraw.pts, wireDraw.cur), wireDraw.cur];
-        os += `<polyline class="wire preview" points="${pts.map(p => p.join(',')).join(' ')}"/>`;
+        const st = wireColor && wireColor !== '#0f172a' ? ` style="stroke:${esc(wireColor)}"` : '';
+        os += `<polyline class="wire preview"${st} points="${pts.map(p => p.join(',')).join(' ')}"/>`;
         os += `<circle class="cursor-dot" cx="${wireDraw.cur[0]}" cy="${wireDraw.cur[1]}" r="3"/>`;
       }
     }
@@ -313,10 +329,28 @@
 
   /* ---------------- propiedades ---------------- */
   function previewSVG(c, w = 76, h = 54) {
-    const b = boxOf(c);
-    const extra = (DEFS[c.type].labels || (() => [])) (c, EDIT_CTX).some(l => l.cls !== 'pin' && l.x > b[0] + b[2] - 6) ? 26 : 0;
-    const vb = [b[0] - 6, b[1] - 6, b[2] + 12 + extra, b[3] + 12];
-    return `<svg viewBox="${vb.join(' ')}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet">${compSVG(c, EDIT_CTX, { noPinLabels: true })}</svg>`;
+    const p = { ...c, x: 0, y: 0, rot: 0 };
+    const b = boxOf(p);
+    let x1 = b[0], y1 = b[1], x2 = b[0] + b[2], y2 = b[1] + b[3];
+    for (const l of (DEFS[p.type].labels ? DEFS[p.type].labels(p, EDIT_CTX) : [])) {
+      if (l.cls === 'pin' || !l.t) continue;
+      const tw = String(l.t).length * 7;
+      const lx1 = l.a === 'middle' ? l.x - tw / 2 : l.a === 'end' ? l.x - tw : l.x;
+      const lx2 = l.a === 'middle' ? l.x + tw / 2 : l.a === 'end' ? l.x : l.x + tw;
+      x1 = Math.min(x1, lx1); x2 = Math.max(x2, lx2);
+      y1 = Math.min(y1, l.y - 8); y2 = Math.max(y2, l.y + 8);
+    }
+    const vb = [x1 - 6, y1 - 6, (x2 - x1) + 12, (y2 - y1) + 12];
+    return `<svg viewBox="${vb.join(' ')}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet">${compSVG(p, EDIT_CTX, { noPinLabels: true })}</svg>`;
+  }
+
+  function wireColorControls(curHex) {
+    const cur = (curHex || '#0f172a').toLowerCase();
+    return `<label>Color del cable</label>
+      <div class="color-swatches">${WIRE_COLORS.map(c =>
+        `<button type="button" class="swatch${cur === c.hex ? ' active' : ''}" data-whex="${c.hex}" title="${esc(c.name)}" style="background:${c.hex}"></button>`
+      ).join('')}</div>
+      <label>Color personalizado<input type="color" id="pWireColor" value="${esc(cur)}"></label>`;
   }
 
   let lastSimProps = '';
@@ -329,6 +363,16 @@
       return;
     }
     if (!sel) {
+      if (tool === 'wire') {
+        T.textContent = 'Cable (nuevo)';
+        P.innerHTML = `${wireColorControls(wireColor)}
+          <p class="muted">Los cables nuevos usarán este color. Durante la simulación, los cables energizados muestran su potencial (fase, neutro o corto).</p>`;
+        const sync = hex => { wireColor = hex; $('#wireColorPicker').value = hex; renderProps(); render(); };
+        P.querySelectorAll('[data-whex]').forEach(btn => btn.onclick = () => sync(btn.dataset.whex));
+        $('#pWireColor').oninput = e => { wireColor = e.target.value; $('#wireColorPicker').value = wireColor; render(); };
+        $('#pWireColor').onchange = () => renderProps();
+        return;
+      }
       T.textContent = 'Propiedades';
       P.innerHTML = `<p class="muted">Selecciona un componente o cable para editarlo.</p>
         <p class="muted"><b>Consejo:</b> los contactos se vinculan a su bobina, temporizador o relé térmico mediante el mismo nombre (KM1, KT1, F1…).</p>
@@ -336,8 +380,20 @@
       return;
     }
     if (sel.type === 'wire') {
+      const w = getWire(sel.id);
+      if (!w) { sel = null; renderProps(); return; }
       T.textContent = 'Cable';
-      P.innerHTML = `<p class="muted">Cable seleccionado.</p><div class="btns"><button class="danger" id="pDel">🗑️ Eliminar</button></div>`;
+      P.innerHTML = `${wireColorControls(w.color)}
+        <p class="muted">En modo simulación, los cables con tensión muestran el color de fase, neutro o cortocircuito.</p>
+        <div class="btns"><button class="danger" id="pDel">🗑️ Eliminar</button></div>`;
+      P.querySelectorAll('[data-whex]').forEach(btn => btn.onclick = () => {
+        const hex = btn.dataset.whex;
+        if (hex === '#0f172a') delete w.color; else w.color = hex;
+        commit(); renderProps();
+      });
+      const inp = $('#pWireColor');
+      inp.oninput = e => { w.color = e.target.value === '#0f172a' ? undefined : e.target.value; if (!w.color) delete w.color; render(); };
+      inp.onchange = () => { commit(); renderProps(); };
       $('#pDel').onclick = deleteSel;
       return;
     }
@@ -398,12 +454,14 @@
 
   /* ---------------- acciones ---------------- */
   function setTool(t, type) {
+    const prevTool = tool;
     tool = t; placeType = type || null; ghost = null;
     if (t !== 'wire') wireDraw = wireDraw && t === 'select' ? wireDraw : null;
     document.querySelectorAll('.tool').forEach(b => b.classList.remove('active'));
     if (t === 'select') $('#btnSelect').classList.add('active');
     if (t === 'wire') $('#btnWire').classList.add('active');
     document.querySelectorAll('.item').forEach(i => i.classList.toggle('active', t === 'place' && i.dataset.type === type));
+    if (!sel && (t === 'wire' || prevTool === 'wire')) renderProps();
     render();
   }
   function deleteSel() {
@@ -431,8 +489,12 @@
     if (!wireDraw) return;
     const pts = cleanPts(wireDraw.pts);
     wireDraw = null;
-    if (pts.length >= 2) { doc.wires.push({ id: uid(), pts }); commit(); }
-    else render();
+    if (pts.length >= 2) {
+      const w = { id: uid(), pts };
+      if (wireColor && wireColor !== '#0f172a') w.color = wireColor;
+      doc.wires.push(w);
+      commit();
+    } else render();
   }
   function addWirePoint(q) {
     const pts = wireDraw.pts, last = pts[pts.length - 1];
@@ -716,6 +778,11 @@
   $('#btnRedo').onclick = () => { if (!Sim.running) redo(); };
   $('#btnSelect').onclick = () => { wireDraw = null; setTool('select'); };
   $('#btnWire').onclick = () => setTool('wire');
+  $('#wireColorPicker').addEventListener('input', e => {
+    wireColor = e.target.value;
+    if (!sel && tool === 'wire') renderProps();
+    render();
+  });
   $('#btnRotate').onclick = rotateSel;
   $('#btnDelete').onclick = deleteSel;
   $('#btnZoomIn').onclick = () => zoomAt(1.25);
