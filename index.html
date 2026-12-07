@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CADe SIMU Web – Simulador de circuitos eléctricos</title>
-  <link rel="stylesheet" href="css/styles.css?v=2">
+  <link rel="stylesheet" href="css/styles.css?v=6">
 </head>
 <body>
   <header class="toolbar">
@@ -36,6 +36,7 @@
       <button id="btnZoomIn" title="Acercar">＋</button>
     </div>
     <div class="spacer"></div>
+    <button id="btnBoard" class="board-btn" title="Ver conexiones en tablero real (F8)">🔌 Tablero Real</button>
     <button id="btnSim" class="sim-btn" title="Simular (F9)">▶ Simular</button>
     <button id="btnHelp" title="Ayuda">❔</button>
   </header>
@@ -114,9 +115,31 @@
     </div>
   </div>
 
-  <script src="js/components.js?v=2"></script>
-  <script src="js/sim.js?v=2"></script>
-  <script src="js/examples.js?v=2"></script>
-  <script src="js/app.js?v=2"></script>
+  <div id="realModal" class="modal" hidden>
+    <div class="modal-box real-modal-box">
+      <button class="close" id="realClose">✕</button>
+      <h2 id="realModalTitle">Componente</h2>
+      <div class="real-compare">
+        <div class="real-pane">
+          <div class="real-pane-lbl">Símbolo IEC</div>
+          <div id="realModalSym" class="real-sym-box"></div>
+        </div>
+        <div class="real-pane">
+          <div class="real-pane-lbl">En la vida real</div>
+          <div class="real-photo-box"><img id="realModalImg" alt=""></div>
+        </div>
+      </div>
+      <p id="realModalDesc" class="real-modal-desc"></p>
+      <p id="realModalWiring" class="real-modal-wiring"></p>
+      <p class="real-modal-src">Fuente de la foto: <a id="realModalSrc" href="#" target="_blank" rel="noopener">Wikimedia Commons</a></p>
+    </div>
+  </div>
+
+  <script src="js/components.js?v=6"></script>
+  <script src="js/sim.js?v=6"></script>
+  <script src="js/examples.js?v=6"></script>
+  <script src="js/real_media.js?v=6"></script>
+  <script src="js/real_board.js?v=6"></script>
+  <script src="js/app.js?v=6"></script>
 </body>
 </html>

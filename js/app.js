@@ -65,6 +65,7 @@
   let view = { x: -60, y: -80, z: 1 };
   let tool = 'select', placeType = null, placeRot = 0, ghost = null, wireColor = '#0f172a';
   let wireDraw = null, drag = null, pan = null, sel = null, spaceDown = false, simPress = null;
+  let boardMode = false, boardCache = null, hiNet = null, selBoardDev = null;
   const hist = { stack: [], idx: -1 };
 
   const uid = () => Math.random().toString(36).slice(2, 10);
@@ -84,6 +85,7 @@
       if (hist.stack.length > 200) hist.stack.shift();
       hist.idx = hist.stack.length - 1;
     }
+    boardCache = null;
     saveLocal();
     render();
   }
@@ -117,6 +119,7 @@
     render();
   }
   function docBounds() {
+    if (boardMode && boardCache) return boardCache.bounds;
     let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
     const add = (x, y) => { x1 = Math.min(x1, x); y1 = Math.min(y1, y); x2 = Math.max(x2, x); y2 = Math.max(y2, y); };
     for (const c of doc.comps) {
@@ -267,6 +270,20 @@
   }
 
   function render() {
+    if (boardMode) {
+      boardCache = boardCache || RealBoard.build(doc);
+      updateViewBox();
+      const ctx = Sim.running ? Sim.ctx() : EDIT_CTX;
+      const out = RealBoard.render(boardCache, ctx, { hiNet, selDev: selBoardDev });
+      Lw.innerHTML = out.backSvg;
+      Lc.innerHTML = out.wiresSvg;
+      Lo.innerHTML = out.overlaySvg;
+      svg.classList.remove('placing', 'wiring');
+      $('#btnUndo').disabled = true;
+      $('#btnRedo').disabled = true;
+      renderStatus();
+      return;
+    }
     updateViewBox();
     const ctx = Sim.running ? Sim.ctx() : EDIT_CTX;
     let ws = '';
@@ -317,6 +334,13 @@
   }
 
   function renderStatus() {
+    if (boardMode) {
+      $('#stMode').textContent = Sim.running ? (Sim.short ? '⚠ CORTOCIRCUITO (Tablero)' : '▶ Simulación · Tablero Real') : '🔌 Tablero Real';
+      $('#stHint').textContent = Sim.running
+        ? 'Haz clic sobre pulsadores, interruptores o térmico del tablero · clic en cable para resaltarlo · F8 para volver al esquema'
+        : 'Clic en cualquier cable o equipo para ver sus conexiones físicas · F9 simular · F8 volver al esquema IEC';
+      return;
+    }
     $('#stMode').textContent = Sim.running ? (Sim.short ? '⚠ CORTOCIRCUITO' : '▶ Simulación') : 'Edición';
     let h;
     if (Sim.running) h = 'Mantén pulsado un pulsador · clic en interruptores, magnetotérmicos y térmicos · F9 para detener';
@@ -353,8 +377,94 @@
       <label>Color personalizado<input type="color" id="pWireColor" value="${esc(cur)}"></label>`;
   }
 
+  function realCardHTML(type) {
+    const m = typeof REAL_MEDIA !== 'undefined' && REAL_MEDIA[type];
+    if (!m) return '';
+    return `<div class="real-card">
+      <div class="real-card-head"><span>📷 En la vida real</span><button type="button" class="real-zoom-btn" id="btnRealZoom">🔍 Ampliar</button></div>
+      <img id="realThumb" src="${esc(m.img)}" alt="${esc(m.title)}" title="Clic para ampliar">
+      <p class="real-cap">${esc(m.title)}</p>
+    </div>`;
+  }
+
+  function openRealModal(c) {
+    const m = typeof REAL_MEDIA !== 'undefined' && REAL_MEDIA[c.type];
+    if (!m) return;
+    $('#realModalTitle').textContent = DEFS[c.type].label;
+    $('#realModalSym').innerHTML = previewSVG(c, 180, 140);
+    const img = $('#realModalImg');
+    img.src = m.img;
+    img.alt = m.title;
+    $('#realModalDesc').textContent = m.desc;
+    const wr = $('#realModalWiring');
+    if (wr) { wr.textContent = m.wiring ? '🔌 Cómo se conecta: ' + m.wiring : ''; wr.hidden = !m.wiring; }
+    const srcA = $('#realModalSrc');
+    if (srcA) {
+      srcA.parentElement.hidden = !m.source;
+      if (m.source) {
+        srcA.href = m.source;
+        srcA.textContent = m.title + ' (Wikimedia Commons)';
+      }
+    }
+    $('#realModal').hidden = false;
+  }
+
+  function bindRealZoom(c) {
+    const z = $('#btnRealZoom'), im = $('#realThumb');
+    if (z) z.onclick = () => openRealModal(c);
+    if (im) im.onclick = () => openRealModal(c);
+  }
+
+  function renderBoardProps() {
+    const P = $('#propsBody'), T = $('#propsTitle');
+    boardCache = boardCache || RealBoard.build(doc);
+    if (selBoardDev) {
+      const dev = boardCache.devs.find(d => d.id === selBoardDev);
+      if (dev) {
+        T.textContent = `${dev.name} (${DEFS[dev.type]?.label || dev.kind})`;
+        const m = typeof REAL_MEDIA !== 'undefined' && REAL_MEDIA[dev.type];
+        const conns = boardCache.connections.filter(c => c.terms.some(t => t.devId === dev.id));
+        const sample = { id: dev.cid || dev.id, type: dev.type, x: 0, y: 0, rot: 0, name: dev.name, ref: dev.name };
+        P.innerHTML = `<button type="button" id="btnBoardBack" style="width:100%;margin-bottom:10px;background:#273449;color:#e2e8f0;border:1px solid #3b4a63;border-radius:6px;padding:6px;cursor:pointer;">← Ver todas las conexiones</button>
+          ${realCardHTML(dev.type)}
+          ${m?.wiring ? `<p class="real-wiring-note"><b>🔌 Conexión real:</b> ${esc(m.wiring)}</p>` : ''}
+          <label>Cables conectados a este equipo (${conns.length})</label>
+          <ul class="wire-list">${conns.map(c => `<li class="wire-item${hiNet === c.netId ? ' active' : ''}" data-hinet="${c.netId}">
+            <span class="wdot" style="background:${esc(c.color)}"></span>
+            <div class="wchain">${esc(c.chainLabel)}<span class="wmeta">Color: ${esc(c.colorName)}</span></div>
+          </li>`).join('') || '<li class="muted">Sin cables conectados</li>'}</ul>`;
+        $('#btnBoardBack').onclick = () => { selBoardDev = null; hiNet = null; render(); renderProps(); };
+        P.querySelectorAll('[data-hinet]').forEach(li => li.onclick = () => {
+          hiNet = hiNet === li.dataset.hinet ? null : li.dataset.hinet;
+          render(); renderProps();
+        });
+        bindRealZoom(sample);
+        return;
+      }
+      selBoardDev = null;
+    }
+    T.textContent = Sim.running ? 'Tablero Real · Simulación' : 'Conexiones en la vida real';
+    const conns = boardCache.connections;
+    let simHtml = '';
+    if (Sim.running) {
+      simHtml = `${Sim.short ? '<p style="color:#fb923c;font-weight:700">⚠ Cortocircuito detectado (cables naranjas).</p>' : ''}
+        <p class="muted">Puedes accionar los pulsadores, interruptores y el térmico directamente en el tablero.</p>`;
+    }
+    P.innerHTML = `${simHtml}
+      <p class="muted">Equipos físicos: <b>${boardCache.devs.length}</b> · Cables punto a punto: <b>${conns.length}</b>. Haz clic en un cable o en un equipo para inspeccionarlo.</p>
+      <ul class="wire-list">${conns.map(c => `<li class="wire-item${hiNet === c.netId ? ' active' : ''}" data-hinet="${c.netId}">
+        <span class="wdot" style="background:${esc(c.color)}"></span>
+        <div class="wchain">${esc(c.chainLabel)}<span class="wmeta">Cable ${c.idx} · ${esc(c.colorName)}</span></div>
+      </li>`).join('') || '<li class="muted">No hay conexiones aún.</li>'}</ul>`;
+    P.querySelectorAll('[data-hinet]').forEach(li => li.onclick = () => {
+      hiNet = hiNet === li.dataset.hinet ? null : li.dataset.hinet;
+      render(); renderProps();
+    });
+  }
+
   let lastSimProps = '';
   function renderProps() {
+    if (boardMode) { renderBoardProps(); return; }
     const P = $('#propsBody'), T = $('#propsTitle');
     if (Sim.running) {
       T.textContent = 'Estado de la simulación';
@@ -363,6 +473,16 @@
       return;
     }
     if (!sel) {
+      if (tool === 'place' && placeType && DEFS[placeType]) {
+        const d = DEFS[placeType];
+        const sample = newComp(placeType, 0, 0);
+        T.textContent = d.label;
+        P.innerHTML = `<div class="preview">${previewSVG(sample, 120, 90)}</div>
+          ${realCardHTML(placeType)}
+          <p class="muted">Haz clic en el lienzo para colocar este componente (<b>R</b> para girar, <b>Shift+clic</b> para varios).</p>`;
+        bindRealZoom(sample);
+        return;
+      }
       if (tool === 'wire') {
         T.textContent = 'Cable (nuevo)';
         P.innerHTML = `${wireColorControls(wireColor)}
@@ -402,7 +522,7 @@
     const d = DEFS[c.type];
     T.textContent = d.label;
     const names = [...new Set(doc.comps.filter(x => DEFS[x.type].actuator && x.name).map(x => x.name))];
-    let h = `<div class="preview">${previewSVG(c, 120, 90)}</div>`;
+    let h = `<div class="preview">${previewSVG(c, 120, 90)}</div>${realCardHTML(c.type)}`;
     for (const f of (d.props || [])) {
       if (f === 'name') h += `<label>Nombre<input type="text" data-f="name" value="${esc(c.name)}"></label>`;
       if (f === 'ref') h += `<label>Asociado a (bobina / temporizador / térmico)<input type="text" data-f="ref" list="refList" value="${esc(c.ref)}"></label>
@@ -426,6 +546,7 @@
     $('#pRot').onclick = rotateSel;
     $('#pDup').onclick = duplicateSel;
     $('#pDel').onclick = deleteSel;
+    bindRealZoom(c);
   }
 
   function updateSimProps() {
@@ -454,14 +575,14 @@
 
   /* ---------------- acciones ---------------- */
   function setTool(t, type) {
-    const prevTool = tool;
+    const prevTool = tool, prevType = placeType;
     tool = t; placeType = type || null; ghost = null;
     if (t !== 'wire') wireDraw = wireDraw && t === 'select' ? wireDraw : null;
     document.querySelectorAll('.tool').forEach(b => b.classList.remove('active'));
     if (t === 'select') $('#btnSelect').classList.add('active');
     if (t === 'wire') $('#btnWire').classList.add('active');
     document.querySelectorAll('.item').forEach(i => i.classList.toggle('active', t === 'place' && i.dataset.type === type));
-    if (!sel && (t === 'wire' || prevTool === 'wire')) renderProps();
+    if (!sel && (t === 'wire' || prevTool === 'wire' || t === 'place' || prevTool === 'place' || prevType !== placeType)) renderProps();
     render();
   }
   function deleteSel() {
@@ -536,6 +657,15 @@
     render();
   }
 
+  function toggleBoardMode() {
+    boardMode = !boardMode;
+    document.body.classList.toggle('board', boardMode);
+    $('#btnBoard').textContent = boardMode ? '📐 Esquema IEC' : '🔌 Tablero Real';
+    wireDraw = null; drag = null; sel = null; hiNet = null; selBoardDev = null;
+    if (boardMode) { setTool('select'); boardCache = RealBoard.build(doc); }
+    fit(); render(); renderProps();
+  }
+
   function toggleSim() {
     if (Sim.running) {
       Sim.stop(); stopBuzz();
@@ -586,6 +716,22 @@
         else if (d.interact === 'trip') Sim.tripped[c.name] = !Sim.tripped[c.name];
         return;
       }
+      if (boardMode) {
+        const netEl = e.target.closest('[data-bnet]');
+        if (netEl) { hiNet = hiNet === netEl.dataset.bnet ? null : netEl.dataset.bnet; render(); renderProps(); return; }
+        const devEl = e.target.closest('[data-bdev]');
+        if (devEl) { selBoardDev = devEl.dataset.bdev; render(); renderProps(); return; }
+      }
+      startPan(e); return;
+    }
+
+    if (boardMode) {
+      if (e.button !== 0) return;
+      const netEl = e.target.closest('[data-bnet]');
+      if (netEl) { hiNet = hiNet === netEl.dataset.bnet ? null : netEl.dataset.bnet; render(); renderProps(); return; }
+      const devEl = e.target.closest('[data-bdev]');
+      if (devEl) { selBoardDev = devEl.dataset.bdev; render(); renderProps(); return; }
+      if (hiNet || selBoardDev) { hiNet = null; selBoardDev = null; render(); renderProps(); }
       startPan(e); return;
     }
 
@@ -661,11 +807,12 @@
   window.addEventListener('keydown', e => {
     if (e.target.matches('input, select, textarea')) return;
     const k = e.key.toLowerCase();
+    if (e.key === 'F8') { e.preventDefault(); toggleBoardMode(); return; }
     if (e.key === 'F9') { e.preventDefault(); toggleSim(); return; }
     if (e.key === ' ') { spaceDown = true; e.preventDefault(); return; }
     if (e.ctrlKey && k === 's') { e.preventDefault(); saveFile(); return; }
     if (e.ctrlKey && k === 'o') { e.preventDefault(); $('#fileInput').click(); return; }
-    if (Sim.running) return;
+    if (Sim.running || boardMode) return;
     if (e.ctrlKey && k === 'z') { e.preventDefault(); undo(); return; }
     if (e.ctrlKey && (k === 'y' || (e.shiftKey && k === 'z'))) { e.preventDefault(); redo(); return; }
     if (e.ctrlKey && k === 'd') { e.preventDefault(); duplicateSel(); return; }
@@ -674,6 +821,8 @@
     if (k === 'r' && !e.ctrlKey) { rotateSel(); return; }
     if (k === 'w' && !e.ctrlKey) { setTool('wire'); return; }
     if (e.key === 'Escape') {
+      if (!$('#realModal').hidden) { $('#realModal').hidden = true; return; }
+      if (!$('#helpModal').hidden) { $('#helpModal').hidden = true; return; }
       if (wireDraw) { wireDraw = null; render(); }
       else if (tool !== 'select') setTool('select');
       else if (sel) { sel = null; render(); renderProps(); }
@@ -788,10 +937,13 @@
   $('#btnZoomIn').onclick = () => zoomAt(1.25);
   $('#btnZoomOut').onclick = () => zoomAt(1 / 1.25);
   $('#btnFit').onclick = fit;
+  $('#btnBoard').onclick = toggleBoardMode;
   $('#btnSim').onclick = toggleSim;
   $('#btnHelp').onclick = () => $('#helpModal').hidden = false;
   $('#helpClose').onclick = () => $('#helpModal').hidden = true;
   $('#helpModal').onclick = e => { if (e.target.id === 'helpModal') $('#helpModal').hidden = true; };
+  $('#realClose').onclick = () => $('#realModal').hidden = true;
+  $('#realModal').onclick = e => { if (e.target.id === 'realModal') $('#realModal').hidden = true; };
   const selEx = $('#selExample');
   EXAMPLES.forEach((ex, i) => selEx.insertAdjacentHTML('beforeend', `<option value="${i}">${esc(ex.name)}</option>`));
   selEx.onchange = () => {
@@ -806,7 +958,7 @@
     if (Sim.running) {
       Sim.step(doc, t / 1000);
       render();
-      updateSimProps();
+      if (!boardMode) updateSimProps();
       $('#banner').hidden = !Sim.short;
       if (Sim.short) $('#banner').textContent = '⚠ ¡CORTOCIRCUITO! Detén la simulación (F9) y revisa el circuito';
       setBuzz(!Sim.short && doc.comps.some(c => c.type === 'buzzer' && Sim.info[c.id] && Sim.info[c.id].on));
@@ -822,6 +974,7 @@
   doc = initial;
   doc.comps = doc.comps.filter(c => DEFS[c.type]);
   commit();
-  renderProps();
+  if (location.hash === '#board') toggleBoardMode();
+  else renderProps();
   requestAnimationFrame(() => { fit(); requestAnimationFrame(loop); });
 })();
