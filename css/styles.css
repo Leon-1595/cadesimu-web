@@ -9,27 +9,30 @@ button, select, input { font: inherit; }
 
 /* ---------- toolbar ---------- */
 .toolbar {
-  display: flex; align-items: center; gap: 10px; padding: 6px 10px;
-  background: linear-gradient(#1e293b, #172033); border-bottom: 1px solid #334155; flex-wrap: wrap;
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 12px;
+  background: linear-gradient(#1e293b, #172033); border-bottom: 1px solid #334155; flex-wrap: nowrap;
 }
-.brand { font-size: 16px; font-weight: 600; margin-right: 6px; white-space: nowrap; }
+.brand { font-size: 15px; font-weight: 600; margin-right: 2px; white-space: nowrap; flex-shrink: 0; }
 .brand b { color: #facc15; }
 .logo { color: #facc15; }
-.group { display: flex; gap: 4px; padding-left: 10px; border-left: 1px solid #334155; }
+.group { display: flex; align-items: center; gap: 4px; padding-left: 8px; border-left: 1px solid #334155; flex-shrink: 0; }
+.group.actions { border-left: none; padding-left: 0; gap: 6px; }
 .spacer { flex: 1; }
 .toolbar button, .toolbar select {
   background: #273449; color: #e2e8f0; border: 1px solid #3b4a63; border-radius: 6px;
-  padding: 5px 9px; cursor: pointer; white-space: nowrap;
+  height: 30px; padding: 4px 8px; font-size: 12.5px; cursor: pointer; white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
 }
+#selExample { width: 132px; max-width: 132px; text-overflow: ellipsis; }
 .toolbar button:hover, .toolbar select:hover { background: #334463; }
 .toolbar button.active { background: #2563eb; border-color: #3b82f6; }
 .toolbar button:disabled { opacity: .4; cursor: default; }
 #wireColorPicker {
-  width: 30px; height: 29px; padding: 2px;
+  width: 30px; height: 30px; padding: 2px;
   background: #273449; border: 1px solid #3b4a63; border-radius: 6px; cursor: pointer;
 }
 #wireColorPicker:hover { background: #334463; }
-.sim-btn { background: #15803d !important; border-color: #22c55e !important; font-weight: 600; padding: 5px 16px !important; }
+.sim-btn { background: #15803d !important; border-color: #22c55e !important; font-weight: 600; padding: 4px 12px !important; }
 .sim-btn:hover { background: #16a34a !important; }
 body.sim .sim-btn { background: #b91c1c !important; border-color: #ef4444 !important; }
 body.sim .edit-only, body.board .edit-only { opacity: .35; pointer-events: none; }
@@ -37,6 +40,20 @@ body.sim .edit-only-panel, body.board .edit-only-panel { opacity: .35; pointer-e
 .board-btn { background: #0f766e !important; border-color: #14b8a6 !important; font-weight: 600; }
 .board-btn:hover { background: #0d9488 !important; }
 body.board .board-btn { background: #2563eb !important; border-color: #60a5fa !important; }
+
+@media (max-width: 1280px) {
+  .toolbar { padding: 6px 8px; gap: 4px; }
+  .group { padding-left: 6px; gap: 3px; }
+  .toolbar button, .toolbar select { padding: 4px 6px; font-size: 12px; }
+  #selExample { width: 112px; max-width: 112px; }
+}
+@media (max-width: 1080px) {
+  .toolbar .t-lbl { display: none; }
+}
+@media (max-width: 860px) {
+  .toolbar { flex-wrap: wrap; row-gap: 6px; }
+  .group { border-left: none; padding-left: 0; }
+}
 
 /* ---------- layout ---------- */
 main { display: flex; min-height: 0; }

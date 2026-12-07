@@ -4,16 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CADe SIMU Web – Simulador de circuitos eléctricos</title>
-  <link rel="stylesheet" href="css/styles.css?v=6">
+  <link rel="stylesheet" href="css/styles.css?v=7">
 </head>
 <body>
   <header class="toolbar">
     <div class="brand"><span class="logo">⚡</span> CADe SIMU <b>Web</b></div>
     <div class="group">
-      <button id="btnNew" title="Nuevo (Ctrl+N)">📄 Nuevo</button>
-      <button id="btnOpen" title="Abrir archivo (Ctrl+O)">📂 Abrir</button>
-      <button id="btnSave" title="Guardar archivo (Ctrl+S)">💾 Guardar</button>
-      <button id="btnPng" title="Exportar imagen PNG">🖼️ PNG</button>
+      <button id="btnNew" title="Nuevo (Ctrl+N)">📄 <span class="t-lbl">Nuevo</span></button>
+      <button id="btnOpen" title="Abrir archivo (Ctrl+O)">📂 <span class="t-lbl">Abrir</span></button>
+      <button id="btnSave" title="Guardar archivo (Ctrl+S)">💾 <span class="t-lbl">Guardar</span></button>
+      <button id="btnPng" title="Exportar imagen PNG">🖼️ <span class="t-lbl">PNG</span></button>
       <select id="selExample" title="Cargar ejemplo">
         <option value="">📚 Ejemplos…</option>
       </select>
@@ -27,7 +27,7 @@
       <button id="btnSelect" class="tool active" title="Seleccionar / mover (Esc)">🖱️ Seleccionar</button>
       <button id="btnWire" class="tool" title="Dibujar cable (W)">〰️ Cable</button>
       <input type="color" id="wireColorPicker" value="#0f172a" title="Color para nuevos cables">
-      <button id="btnRotate" title="Girar (R)">⟳ Girar</button>
+      <button id="btnRotate" title="Girar (R)">⟳ <span class="t-lbl">Girar</span></button>
       <button id="btnDelete" title="Eliminar (Supr)">🗑️</button>
     </div>
     <div class="group">
@@ -35,10 +35,11 @@
       <button id="btnFit" title="Ajustar a pantalla">⤢</button>
       <button id="btnZoomIn" title="Acercar">＋</button>
     </div>
-    <div class="spacer"></div>
-    <button id="btnBoard" class="board-btn" title="Ver conexiones en tablero real (F8)">🔌 Tablero Real</button>
-    <button id="btnSim" class="sim-btn" title="Simular (F9)">▶ Simular</button>
-    <button id="btnHelp" title="Ayuda">❔</button>
+    <div class="group actions">
+      <button id="btnBoard" class="board-btn" title="Ver conexiones en tablero real (F8)">🔌 Tablero Real</button>
+      <button id="btnSim" class="sim-btn" title="Simular (F9)">▶ Simular</button>
+      <button id="btnHelp" title="Ayuda">❔</button>
+    </div>
   </header>
 
   <main>
